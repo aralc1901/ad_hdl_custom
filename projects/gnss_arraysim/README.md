@@ -1,5 +1,11 @@
 # GNSS ArraySim para FMCOMMS5/ZCU102
 
+Los scripts de PetaLinux 2022.2 para empaquetar las pruebas, generar imágenes
+y preparar archivos de arranque están en
+[`petalinux/README.md`](petalinux/README.md). Requieren XSA y bitstream de
+esta revisión; ArrayGen sólo admite lectura de registros hasta añadir su
+camino FIFO.
+
 Proyecto derivado de `projects/fmcomms5` del mismo repositorio, revisión
 `ae6e248f2`. Conserva el bloque de dos AD9361, el mapeo de FMC, la
 sincronización, los relojes, GPIO/SPI, los FIFO de radio y ambos DMA.
