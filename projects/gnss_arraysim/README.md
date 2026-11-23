@@ -226,13 +226,66 @@ Linux con `/dev/mem` y permisos de acceso (o una interfaz UIO equivalente por
 desarrollar). La secuencia no se ha ejecutado en placa. `--phase-start 0` sólo
 es válido tras reset PL; para corridas sucesivas se usa el `next --phase-start`
 que imprime el programa. El CSV incluye palabras hexadecimales, I/Q enteros y
-valores Q2.14, además de referencia y error si se indica fase inicial.
+valores Q2.14, además de referencia y error si se indica fase inicial. Sin
+`--phase-start`, el programa indica que la comparación se ha omitido.
 
-La referencia independiente en Python calcula
-`A × exp(j 2π (fase_inicial + (n+1) paso)/2^32)` en doble precisión, cuantiza
-I/Q a Q2.14 y compara el error por componente en LSB. La cuantización HLS de
-las funciones trigonométricas puede diferir, por lo que la tolerancia es un
-criterio de prueba configurable, no una equivalencia bit a bit demostrada.
+La referencia independiente `jam_tone_reference` es la traducción a Python del
+modelo ideal de `gnss_arraysim_hdl/ip_cores/jam_tone_gen/src/tb_jam_tone.cc`.
+Calcula `A × exp(j 2π (fase_inicial + (n+1) paso)/2^32)` con fase circular de
+32 bits y doble precisión. `A` es la amplitud Q2.14 realmente programada,
+igual que `amplitude.to_double()` en C++. Se compara cada componente capturada con
+la referencia **sin cuantizar**, aplicando el mismo criterio del test bench:
+`abs(real - ideal) <= 3 / 16384`. `--tolerance-lsb` permite cambiar ese límite.
+La consola muestra `PASS/FAIL`, número de muestras fallidas, error máximo y
+los primeros 16 fallos. Un fallo devuelve código de salida 1 y conserva el CSV.
+
+En cada fila del CSV aparecen juntas la muestra capturada (`i_value`,
+`q_value`), la ideal (`i_ref_value`, `q_ref_value`), la fase (`phase`), los
+errores con signo en LSB (`error_i_lsb`, `error_q_lsb`, ahora fraccionarios)
+y el resultado (`within_tolerance`). Se conservan `i_ref_raw` y `q_ref_raw`
+como referencia cuantizada para inspección; el veredicto usa la ideal en
+doble precisión. La cuantización HLS de las funciones trigonométricas puede
+diferir, por lo que la tolerancia es un criterio de prueba configurable, no
+una equivalencia bit a bit demostrada.
+
+Para usar los parámetros actuales del test bench C++ (`amplitude = 0.8`,
+`phase_step = 107374182`), después de reset PL:
+
+```bash
+sudo python3 projects/gnss_arraysim/zcu102/capture_tone.py \
+  --samples 1024 --amplitude-raw 13107 --phase-step 107374182 \
+  --phase-start 0 --tolerance-lsb 3 --output tone_comparison.csv
+```
+
+`13107 / 16384 = 0.79998779296875` es el valor de `data_t(0.8)`.
+El C++ genera 4096 muestras, pero la BRAM admite 1024 por captura. Para
+comprobar 4096 en placa, hacer cuatro capturas de 1024 propagando el
+`next --phase-start` entre ellas, sin reset intermedio.
+
+También se puede analizar una captura guardada o el `tone_csim.csv` del C++
+en el PC, sin placa ni permisos de root, indicando sus parámetros originales:
+
+```bash
+python3 projects/gnss_arraysim/zcu102/capture_tone.py \
+  --input-csv /ruta/a/tone_csim.csv --samples 4096 \
+  --amplitude-raw 13107 --phase-step 107374182 --phase-start 0 \
+  --output tone_csim_comparison.csv
+```
+
+El CSV del C++ contiene la salida del DUT en C-simulación; el modelo ideal
+se genera de nuevo en Python. El modo CSV permite más de 1024 muestras y
+comprueba cantidad, índices y coherencia del empaquetado I/Q. Los CSV no
+contienen metadatos de configuración: amplitud, paso y fase inicial deben
+coincidir con los de la ejecución que los produjo. Un `PASS` en este modo
+valida las muestras del archivo; la comprobación del hardware requiere una
+captura real.
+
+Las pruebas del comparador se ejecutan sin placa:
+
+```bash
+python3 -m unittest discover -s projects/gnss_arraysim/zcu102 -p 'test_capture_tone.py' -v
+```
+
 Se compara amplitud media `mean(abs(I+jQ))` con `abs(A)` y frecuencia mediante
 la fase de `sum(conj(x[n]) × x[n+1])`, usando la **frecuencia real** de reloj
 de muestras en `--sample-rate-hz`. También se comprueba continuidad de fase
