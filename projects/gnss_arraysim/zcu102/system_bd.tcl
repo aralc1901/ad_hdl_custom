@@ -48,11 +48,12 @@ ad_connect tone_capture_0/status tone_capture_gpio/gpio2_io_i
 ad_cpu_interconnect 0x47020000 tone_capture_gpio
 
 # PS reads port A through AXI BRAM Controller; the capture writes port B.
+# Both ports use byte addresses in BRAM controller mode.
 ad_ip_instance axi_bram_ctrl tone_capture_axi_bram
 ad_ip_parameter tone_capture_axi_bram CONFIG.SINGLE_PORT_BRAM 1
 ad_ip_instance blk_mem_gen tone_capture_bram
 ad_ip_parameter tone_capture_bram CONFIG.Memory_Type {True_Dual_Port_RAM}
-ad_ip_parameter tone_capture_bram CONFIG.Enable_32bit_Address false
+ad_ip_parameter tone_capture_bram CONFIG.Enable_32bit_Address true
 ad_ip_parameter tone_capture_bram CONFIG.Write_Width_A 32
 ad_ip_parameter tone_capture_bram CONFIG.Read_Width_A 32
 ad_ip_parameter tone_capture_bram CONFIG.Write_Width_B 32
@@ -93,7 +94,7 @@ ad_ip_instance axi_bram_ctrl gaussian_capture_axi_bram
 ad_ip_parameter gaussian_capture_axi_bram CONFIG.SINGLE_PORT_BRAM 1
 ad_ip_instance blk_mem_gen gaussian_capture_bram
 ad_ip_parameter gaussian_capture_bram CONFIG.Memory_Type {True_Dual_Port_RAM}
-ad_ip_parameter gaussian_capture_bram CONFIG.Enable_32bit_Address false
+ad_ip_parameter gaussian_capture_bram CONFIG.Enable_32bit_Address true
 ad_ip_parameter gaussian_capture_bram CONFIG.Write_Width_A 32
 ad_ip_parameter gaussian_capture_bram CONFIG.Read_Width_A 32
 ad_ip_parameter gaussian_capture_bram CONFIG.Write_Width_B 32
@@ -143,7 +144,7 @@ ad_ip_instance axi_bram_ctrl prn_capture_axi_bram
 ad_ip_parameter prn_capture_axi_bram CONFIG.SINGLE_PORT_BRAM 1
 ad_ip_instance blk_mem_gen prn_capture_bram
 ad_ip_parameter prn_capture_bram CONFIG.Memory_Type {True_Dual_Port_RAM}
-ad_ip_parameter prn_capture_bram CONFIG.Enable_32bit_Address false
+ad_ip_parameter prn_capture_bram CONFIG.Enable_32bit_Address true
 ad_ip_parameter prn_capture_bram CONFIG.Write_Width_A 32
 ad_ip_parameter prn_capture_bram CONFIG.Read_Width_A 32
 ad_ip_parameter prn_capture_bram CONFIG.Write_Width_B 32
