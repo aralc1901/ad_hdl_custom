@@ -307,8 +307,11 @@ la fase inicial propagada. La frecuencia nominal es
 | `zcu102/check_prn_package.tcl` | Comprueba VLNV y puertos del PRN en XCZU9EG sin síntesis. |
 | `zcu102/check_arraygen_package.tcl` | Comprueba VLNV e interfaces de ArrayGen en XCZU9EG sin síntesis. |
 | `zcu102/capture_tone.py` | Procedimiento de control y lectura Linux; `Window` admite tamaño de mapa para acceder a la RAM interna PRN; pendiente de prueba en placa. |
-| `zcu102/capture_gaussian.py` | Control y lectura Linux del ruido; pendiente de prueba en placa. |
-| `zcu102/capture_prn.py` | Carga chips por AXI-Lite, configura el PRN y guarda la captura desde Linux; pendiente de prueba en placa. |
+| `zcu102/capture_gaussian.py` | Compara el ruido capturado con el modelo de `tb_jam_gaussian.cc`; media, RMS y correlación lag 1. Prueba física pendiente. |
+| `zcu102/capture_prn.py` | Carga chips por AXI-Lite y compara la captura con el modelo ideal de `tb_gnss_prn.cc`; admite análisis CSV sin placa. Prueba física pendiente. |
+| `zcu102/capture_arraygen_main.py` | Compara CSV I/Q de cuatro antenas con la referencia CPU de `tb_main.cc`; adquisición HW pendiente. |
+| `zcu102/capture_arraygen_jam.py` | Compara CSV de cuatro canales reales del caso `tb_jam_gen.cc`; adquisición HW pendiente. |
+| `zcu102/export_arraygen_tb.py` | Exporta estímulos y resultados C++ desde copias temporales; mantiene intactas las fuentes externas. |
 
 Comandos de esta etapa desde la raíz:
 
@@ -412,23 +415,82 @@ está en `ps-15`; el software de ejemplo consulta el estado GPIO.
 
 ```bash
 sudo python3 projects/gnss_arraysim/zcu102/capture_gaussian.py \
-  --samples 1024 --amplitude-raw 4096 --seed 0x12345678 \
-  --output gaussian_capture.csv
+  --samples 1024 --amplitude-raw 3276 --seed 0x12345678 \
+  --tolerance-lsb 3 --output gaussian_comparison.csv
 ```
 
-`capture_gaussian.py` usa `/dev/mem` y produce CSV de palabras, I/Q enteros y
-Q2.14; imprime media I/Q, RMS complejo y correlación compleja de retardo 1.
-Hace falta un bitstream nuevo con esta integración, Linux con acceso al mapa
-PL y permisos de `/dev/mem` (o un driver/UIO futuro). No se ha ejecutado en
-placa. Para una comprobación independiente, repetir dos capturas con la misma
-semilla no nula y comparar sus 1024 palabras; calcular media, potencia,
-correlación y distribución desde el CSV con otro programa. Como referencia
+Este ejemplo usa la semilla y amplitud del test bench actual:
+`data_t(0.2)` equivale a `3276 / 16384 = 0.199951171875`. La captura admite
+hasta 1024 muestras, frente a las 4096 del C++.
+
+`capture_gaussian.py` compara cada muestra con `GaussianReference`, la
+traducción del modelo `jam_gaussian_reference` de
+`gnss_arraysim_hdl/ip_cores/jam_gaussian_gen/src/tb_jam_gaussian.cc`. Reproduce
+los dos LFSR de 32 bits, sus taps 0/2/3/5 y el avance **antes** de generar
+cada muestra. A partir de los mismos uniformes, calcula Box–Muller en doble
+precisión y escala por la amplitud Q2.14 programada dividida por `sqrt(2)`.
+El valor cero de `u1` se sustituye por `1 / 2^32` para el logaritmo, sin
+modificar el estado persistente del LFSR.
+
+La referencia ideal no se cuantiza para decidir el resultado. Igual que en
+el C++, se exige `abs(capturada - ideal) <= 3 / 16384` por componente;
+`--tolerance-lsb` cambia ese límite. La consola informa `PASS/FAIL`, número
+de muestras fallidas, error máximo y los primeros 16 fallos. Un fallo
+devuelve código 1 y conserva el CSV de comparación.
+
+El CSV mantiene palabra hexadecimal, I/Q enteros y valores Q2.14, y añade
+los estados `lfsr1`/`lfsr2` usados para cada muestra (tras avanzar), I/Q
+ideales (`i_ref_value`, `q_ref_value`), referencias cuantizadas sólo para
+inspección (`i_ref_raw`, `q_ref_raw`), errores con signo en LSB
+(`error_i_lsb`, `error_q_lsb`) y `within_tolerance`.
+
+Una semilla **no nula** reinicia ambos estados en cada llamada, incluso sin
+reset PL: repetir la misma semilla reproduce el mismo bloque. Para continuar
+la secuencia entre capturas, usar `--seed 0` y **ambas** opciones
+`--lfsr1-start` y `--lfsr2-start` con los valores de `Next` de la captura
+anterior. Estas opciones sólo inicializan el modelo, no escriben los LFSR
+del hardware; los estados siguientes se calculan, no se leen del core.
+`--seed 0` sin ambos estados se rechaza antes de acceder al hardware. Los
+valores iniciales `0xace1` y `0x29a7` sólo corresponden al estado de arranque
+del core, antes de ejecutar el generador por primera vez. Para cubrir las
+4096 muestras del C++, hacer una captura de 1024 con su semilla no nula y
+tres capturas de 1024 continuadas con semilla cero y los estados propagados.
+
+Una captura guardada se puede analizar en el PC sin `/dev/mem` ni root:
+
+```bash
+python3 projects/gnss_arraysim/zcu102/capture_gaussian.py \
+  --input-csv gaussian_comparison.csv --samples 1024 \
+  --amplitude-raw 3276 --seed 0x12345678 --output gaussian_rechecked.csv
+```
+
+El modo CSV admite más de 1024 muestras y comprueba cantidad, índices y
+coherencia de la palabra I/Q. También admite salidas de C-simulación con
+columnas `sample,word_hex,i_raw,q_raw` y columnas adicionales. El
+`tb_jam_gaussian.cc` actual no exporta CSV: para analizar su salida de DUT
+hay que exportarla en ese formato. La referencia ideal se genera en Python
+y no requiere C++ en la placa. La amplitud y semilla o estados iniciales
+deben coincidir con los de la captura original; el archivo no contiene la
+configuración completa.
+
+Pruebas del comparador y del protocolo MMIO simulado, sin placa:
+
+```bash
+python3 -m unittest discover -s projects/gnss_arraysim/zcu102 -p 'test_capture_gaussian.py' -v
+```
+
+El script conserva la media I/Q, el RMS complejo y la correlación compleja de
+retardo 1 como diagnósticos. El `PASS` compara la secuencia determinista con
+el modelo C++; no certifica blancura ni calidad estadística. Como referencia
 teórica, con amplitud pequeña que evite desbordamiento, I y Q deberían tener
 media próxima a cero, desviación típica próxima a `|amplitude|/sqrt(2)` y RMS
-complejo próximo a `|amplitude|`. Son pruebas estadísticas, no garantías de una
-ráfaga de 1024 muestras. El repositorio externo documenta fallos previos en
-pruebas de correlación del generador gaussiano; la calidad estadística no queda
-validada por la integración del Block Design.
+complejo próximo a `|amplitude|`. El repositorio externo documenta fallos
+previos en pruebas de correlación del generador gaussiano.
+
+Hace falta un bitstream nuevo con esta integración, Linux con acceso al mapa
+PL y permisos de `/dev/mem` (o un driver/UIO futuro) para la prueba física.
+No se ha ejecutado en placa; la comparación de un CSV en el PC valida sus
+muestras respecto al modelo.
 
 Comprobaciones propias: `check_gaussian_package.tcl`, XSim del capturador
 compartido, `make -n gnss_arraysim.zcu102` y `make gnss_arraysim.zcu102` con
@@ -508,16 +570,84 @@ sudo python3 projects/gnss_arraysim/zcu102/capture_prn.py \
   --doppler-hz 1000 --fs-hz 100000000 --output prn_capture.csv
 ```
 
-El CSV resultante contiene palabra hexadecimal, I/Q enteros y Q2.14.
+El script compara automáticamente cada muestra con `PrnReference`, la
+traducción del modelo ideal `gnss_prn_reference` de
+`gnss_arraysim_hdl/ip_cores/gnss_prn_gen/src/tb_gnss_prn.cc`. Los parámetros
+programados y las operaciones de los acumuladores se redondean a `float32`,
+incluidos el producto y la división del incremento Doppler. La selección
+`int(fase_codigo) % prn_length` y la modulación usan la fase **antes** del
+incremento. La normalización `chip / 127.0`, el seno, el coseno y la
+modulación compleja ideal se calculan en doble precisión, igual que en el
+test bench. Esto evita que la acumulación en doble precisión cambie el chip
+seleccionado respecto a la referencia C++.
+
+El criterio de aceptación es el mismo del C++: cada componente debe cumplir
+`abs(capturada - ideal) <= 3 / 16384`, configurable con `--tolerance-lsb`.
+La referencia del veredicto no se cuantiza. El CSV conserva las seis columnas
+de captura y añade índice de chip, fases de código/portadora antes de la
+muestra, I/Q ideales (`i_ref_value`, `q_ref_value`), referencias cuantizadas
+para inspección (`i_ref_raw`, `q_ref_raw`), errores con signo en LSB
+(`error_i_lsb`, `error_q_lsb`) y `within_tolerance`. La consola imprime
+`PASS/FAIL`, número de muestras fallidas, error máximo y los primeros 16
+fallos. Un fallo devuelve código 1 y deja guardado el CSV de comparación.
+
+Para reproducir los chips y parámetros del test bench actual tras reset PL:
+
+```bash
+sudo python3 projects/gnss_arraysim/zcu102/capture_prn.py \
+  --testbench-chips --samples 1024 --sample-step 0.25575 \
+  --prn-phase-init 6.5 --doppler-hz 2500 --carrier-phase-init 0.37 \
+  --fs-hz 4000000 --tolerance-lsb 3 --output prn_comparison.csv
+```
+
+`--testbench-chips` carga sus primeros 1023 chips activos, incluidos I/Q
+negativos y el valor −128. Es un patrón determinista de prueba; para usar
+otro código, sustituirlo por `--chips-csv chips.csv`. `--sample-step 0.25575`
+se redondea al mismo `float32` que `1.023e6f / 4e6f` en C++. `--fs-hz`
+configura el cálculo de Doppler, sin cambiar el reloj físico de salida.
+
+La primera comparación parte de `--prn-phase-init` y `--carrier-phase-init`
+(ambos cero por defecto), y presupone la primera ejecución PRN tras reset PL.
+Para capturas sucesivas sin reset, añadir **ambas** opciones
+`--prn-phase-start` y `--carrier-phase-start` con los valores que imprime
+`Next` al terminar la captura anterior. Estas opciones sólo inicializan el
+modelo de comparación; no escriben las fases persistentes del hardware.
+Las fases siguientes se calculan en el modelo, no se leen del core. Las
+operaciones `float32` se reproducen paso a paso: no usar
+`fase_inicial + N * paso` en doble precisión para continuar una captura.
+El test bench genera 4096 muestras y la BRAM admite 1024 por captura; se
+pueden cubrir las 4096 con cuatro capturas, propagando ambas fases y sin
+reset intermedio.
+
+Para volver a analizar una captura en el PC sin `/dev/mem` ni permisos de
+root, conservar chips, parámetros y fases originales y añadir `--input-csv`:
+
+```bash
+python3 projects/gnss_arraysim/zcu102/capture_prn.py \
+  --input-csv prn_comparison.csv --testbench-chips --samples 1024 \
+  --sample-step 0.25575 --prn-phase-init 6.5 --doppler-hz 2500 \
+  --carrier-phase-init 0.37 --fs-hz 4000000 --output prn_rechecked.csv
+```
+
+Este modo también admite más de 1024 muestras y CSV de C-simulación con el
+formato `sample,word_hex,i_raw,q_raw` (se permiten columnas adicionales).
+Comprueba cantidad, índices y coherencia de los valores con la palabra I/Q.
+El `tb_gnss_prn.cc` actual no exporta CSV: para analizar su salida de DUT
+hace falta exportarla en ese formato. La referencia ideal se genera en
+Python y no necesita ejecutar C++ en la placa. Los CSV no contienen la
+configuración completa, por lo que el usuario debe proporcionar los
+parámetros de la ejecución original.
+
+Pruebas del comparador y del protocolo MMIO simulado, sin placa:
+
+```bash
+python3 -m unittest discover -s projects/gnss_arraysim/zcu102 -p 'test_capture_prn.py' -v
+```
+
 Hace falta bitstream nuevo, mapa PL accesible y permisos de `/dev/mem` o un
-driver/UIO equivalente. No se ha probado en placa. Para comparar contra una
-referencia independiente, cargar una secuencia corta conocida, usar fases
-iniciales y Doppler cero tras reset PL, y contrastar el chip
-`floor(n × sample_step) mod prn_length` con la muestra `chip/127` cuantizada
-a Q2.14. Con Doppler distinto de cero, comparar contra la rotación
-`exp(j 2π n doppler_freq/fs)` y comprobar frecuencia y continuidad de fase.
-La aritmética `float32` y la cuantización HLS pueden diferir en LSB; la
-tolerancia experimental y la prueba física siguen pendientes.
+driver/UIO equivalente para la prueba física. No se ha probado en placa.
+Un `PASS` del modelo sobre un CSV no sustituye esa prueba ni demuestra
+equivalencia bit a bit del paquete HLS.
 
 Comprobaciones propias para PRN: `check_prn_package.tcl` terminó con código 0
 y mostró el VLNV y los puertos esperados para XCZU9EG; `make -n` y
@@ -592,6 +722,111 @@ las entradas de parking están conectadas a constantes y permanecen los tres
 capturadores y ambos DMA. No ejecutó síntesis, implementación ni bitstream.
 La advertencia de permisos del Tcl Store local es ambiental; subsisten las
 advertencias previas de ancho 12→32 de los puertos BRAM A.
+
+### Comparadores de `tb_main` y `tb_jam_gen`
+
+Se añaden dos pruebas independientes en `zcu102/`:
+
+| Programa | Top que prueba el C++ | Datos de salida | Criterio |
+| --- | --- | --- | --- |
+| `capture_arraygen_main.py` | `fp_arraygen_loop` | Cuatro antenas, I/Q de 16 bits, 128 bits por snapshot | RMSE de I y de Q ≤ 10 cuentas DAC, como `tb_main.cc` |
+| `capture_arraygen_jam.py` | `jam_gen_loop` | Cuatro canales **reales** de 16 bits, 64 bits por snapshot | Error por canal ≤ 3 cuentas DAC, criterio nuevo configurable |
+
+`tb_jam_gen.cc` sólo imprime la salida del DUT; no incluye una referencia
+independiente ni un veredicto. Su comparador añade una referencia analítica:
+tono complejo ideal, fase circular de 32 bits incrementada antes de cada
+muestra, amplitud Q2.14 y pesos Q6.10 realmente programados, proyección real
+por antena y recorte a [−32768, 32767]. Se conserva la parte fraccionaria de
+la referencia para evaluar el error con `--tolerance-lsb` (3 por defecto).
+
+El modelo de `tb_main.cc` reproduce su referencia CPU: entrada entera de
+12 bits, pesos recortados a ±31.9990234375 y truncados a 10 bits fraccionarios,
+multiplicación compleja en `float32`, recorte DAC y truncamiento hacia cero.
+Usa `mode=0` y `output_scale=1`; otras configuraciones se rechazan. La
+referencia CPU y el DUT no usan exactamente el mismo redondeo interno.
+`--rmse-limit` cambia el límite original de 10 cuentas. El veredicto usa
+RMSE agregado por componente sobre todas las muestras y antenas; una sola
+diferencia mayor que 10 no implica necesariamente `FAIL` en el C++.
+Los valores son cuentas enteras del DAC, no muestras normalizadas Q2.14.
+
+La adquisición directa en placa **sigue pendiente**. El BD actual mantiene
+`fp_arraygen_0/ap_start=0` y no tiene entrada FIFO ni captura de 128 bits;
+`jam_gen_loop` es otro top y no está instanciado. Estos programas comparan
+CSV de una adquisición real o de C-simulación. Si falta `--input-csv`,
+terminan con un error explícito antes de acceder a hardware. No se asignan
+direcciones AXI de captura que el diseño no tenga. No se modifican las IP,
+los test benches externos ni las conexiones HDL existentes.
+
+Para exportar **los estímulos exactos** y la salida de ambos C++ en el host:
+
+```bash
+python3 projects/gnss_arraysim/zcu102/export_arraygen_tb.py \
+  --source-dir /home/clara/fpga/git/gnss_arraysim_hdl/ip_cores/fp_arraygen \
+  --output-dir /tmp/arraygen_tbs
+```
+
+Requiere los headers/librerías Vitis HLS 2022.2 y Armadillo. Se puede indicar
+`--hls-root`, `--cxx` o seleccionar `--testbench main|jam|both`. El exportador
+lee las fuentes y añade escritura CSV **sólo en copias temporales**; compila
+esas copias con los tops originales, sin abrir ni regenerar proyectos HLS.
+Conserva los logs, exporta hashes SHA-256 y verifica que los archivos
+externos no hayan cambiado. No permite guardar resultados dentro del árbol
+externo; para repetir en el mismo destino hace falta `--overwrite`.
+
+`tb_main` genera 2000 muestras y pesos aleatorios de Armadillo, distintos por
+muestra. Los archivos exportados conservan exactamente esos valores; usar
+otro generador aleatorio en Python no reproduce el test original. La entrada
+usada por el core es la fila cero de `snaps`, y cada snapshot comparte esa
+entrada entre las cuatro antenas. La salida y la referencia CPU C++ se guardan
+en `tb_main_csim.csv`. `tb_jam_gen` exporta 16 snapshots y sus pesos geométricos
+ya cuantizados a `tb_jam_gen_stimulus.csv` y `tb_jam_gen_csim.csv`.
+
+Para comparar las salidas simuladas exportadas:
+
+```bash
+python3 projects/gnss_arraysim/zcu102/capture_arraygen_main.py \
+  --stimulus-csv /tmp/arraygen_tbs/tb_main_stimulus.csv \
+  --input-csv /tmp/arraygen_tbs/tb_main_csim.csv \
+  --output /tmp/arraygen_tbs/main_comparison.csv
+
+python3 projects/gnss_arraysim/zcu102/capture_arraygen_jam.py \
+  --stimulus-csv /tmp/arraygen_tbs/tb_jam_gen_stimulus.csv \
+  --input-csv /tmp/arraygen_tbs/tb_jam_gen_csim.csv \
+  --output /tmp/arraygen_tbs/jam_comparison.csv
+```
+
+Para comparar hardware, sustituir `--input-csv` por su captura y reproducir
+**los mismos** estímulos, pesos y fases. `tb_main` exige actualizar los pesos
+AXI-Lite para cada muestra; el caso del jammer exige conocer la fase inicial
+del NCO (cero sólo antes de su primera ejecución tras reset). Ambos necesitan
+una adquisición funcional antes de poder producir ese CSV en placa.
+
+Contrato de archivos:
+
+- Estímulo `main`: `sample,x_i,x_q,mode,output_scale,w0_re,w0_im,...,w3_re,w3_im`.
+- Estímulo `jam`: `sample,phase_start,phase_step,amplitude_raw,w0_re_raw,w0_im_raw,...,w3_re_raw,w3_im_raw`.
+- Captura `main`: `sample,word_hex,ch0_i_raw,ch0_q_raw,...,ch3_i_raw,ch3_q_raw`.
+- Captura `jam`: `sample,word_hex,ch0_raw,ch1_raw,ch2_raw,ch3_raw`.
+
+Se permiten columnas adicionales, como las referencias CPU del exportador.
+`word_hex` contiene 128 o 64 bits: en orden creciente de bits aparecen I/Q de
+CH0, I/Q de CH1, etc., o CH0, CH1, CH2, CH3 para el jammer real. Cada componente
+ocupa 16 bits en complemento a dos. Los lectores verifican ancho, índices,
+cantidad de snapshots y coherencia de las columnas con la palabra empaquetada.
+La comparación guarda una fila por muestra, antena y componente con captura,
+referencia, error en cuentas y `within_tolerance`. En `main`, esta última
+columna es diagnóstica; el veredicto aplica el RMSE original. Un `FAIL` devuelve
+código 1 y conserva el CSV para inspección.
+
+Validación del 2026-11-25: los 16000 componentes de la referencia Python de
+`tb_main` coinciden exactamente con la referencia CPU C++ exportada; el DUT
+C++ da RMSE I=0.714143 y Q=0.703474. Los 16 snapshots del jammer pasan con
+error máximo de 1.769995 cuentas DAC. Son verificaciones con simulación C++,
+no una prueba del bitstream ni del hardware. Pruebas sin HLS ni placa:
+
+```bash
+python3 -m unittest discover -s projects/gnss_arraysim/zcu102 -p 'test_capture_arraygen.py' -v
+```
 
 ## Direcciones AXI del diseño base (históricas)
 
