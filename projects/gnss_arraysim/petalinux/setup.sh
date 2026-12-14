@@ -20,7 +20,8 @@ cd "$project"
 petalinux-config --get-hw-description "$xsa" --silentconfig
 recipe=project-spec/meta-user/recipes-apps/gnss-hw-tests
 mkdir -p "$recipe/files"
-cp "$repo_root/projects/gnss_arraysim/zcu102/"capture_{tone,gaussian,prn}.py "$recipe/files/"
+cp "$repo_root/projects/gnss_arraysim/zcu102/"capture_{tone,gaussian,prn,beam}.py "$recipe/files/"
+cp "$repo_root/projects/gnss_arraysim/zcu102/"{arraygen_reference.py,beam_config.example.json} "$recipe/files/"
 cp "$script_dir/run_hw_tests.py" "$recipe/files/"
 cp "$script_dir/gnss-hw-tests.bb" "$recipe/gnss-hw-tests.bb"
 

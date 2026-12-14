@@ -1,3 +1,7 @@
+El runner de esta página conserva los tests individuales de generadores.
+El datapath ArrayGen se prueba con `capture_beam.py --mode suite`, después de
+reset PL, siguiendo [README-beam.md](../zcu102/README-beam.md).
+
 # PetaLinux 2022.2 y pruebas GNSS ArraySim/ZCU102
 
 Estos scripts preparan el software para un **XSA y bitstream ya compilados con
@@ -70,7 +74,7 @@ consumidor de 128 bits y un XSA/bitstream nuevos. Tampoco se prueban aquí RF,
 AD9361 ni DMA: sus rutas originales permanecen en el BD.
 
 Requisitos adicionales antes del arranque: revisar el device tree generado
-del XSA, el mapa AXI final (`0x87000000`–`0x87090000`), permisos `/dev/mem`,
+del XSA, el mapa AXI final (`0x87000000`–`0x87100000`), permisos `/dev/mem`,
 `CONFIG_DEVMEM` y el tipo de rootfs. Si la política del kernel impide acceso
 MMIO, sustituirlo por UIO/driver y adaptar los tres scripts. Verificar la
 consola serie, el modo SD y que la SD usada corresponde al mismo XSA/bitstream.

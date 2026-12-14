@@ -98,13 +98,13 @@ def main():
                 mode = arraygen.read(0x10) & 0xFF
                 report["tests"]["arraygen_registers"] = {
                     "pass": True, "mode": mode,
-                    "scope": "AXI-Lite readback only; ap_start is tied low"}
+                    "scope": "AXI-Lite readback only; beam suite is run separately"}
             finally:
                 arraygen.close()
         finally:
             os.close(fd)
         report["tests"]["arraygen_datapath"] = {
-            "pass": None, "status": "SKIP: HDL FIFO adapter and output capture not present"}
+            "pass": None, "status": "SKIP: run capture_beam.py --mode suite after PL reset"}
     except (AssertionError, OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
         report["error"] = str(exc)
         print(f"FAIL: {exc}", file=sys.stderr)

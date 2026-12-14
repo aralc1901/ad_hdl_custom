@@ -20,8 +20,9 @@ mkdir -p hw-description
 cp -- "$XSA" hw-description/system_top.xsa
 petalinux-config --get-hw-description="$PROJECT_DIR/hw-description" --silentconfig
 cp -R "$PETA_DIR/meta-user/." project-spec/meta-user/
-# Keep the three Python files together: Gaussian and PRN import capture_tone.
-cp "$PETA_DIR"/../zcu102/capture_{tone,gaussian,prn}.py project-spec/meta-user/recipes-apps/gnss-capture/files/
+# Keep the capture tools and their shared models together.
+cp "$PETA_DIR"/../zcu102/capture_{tone,gaussian,prn,beam}.py project-spec/meta-user/recipes-apps/gnss-capture/files/
+cp "$PETA_DIR"/../zcu102/{arraygen_reference.py,beam_config.example.json} project-spec/meta-user/recipes-apps/gnss-capture/files/
 python3 "$PETA_DIR/scripts/configure_project.py" "$PROJECT_DIR" "$META_ADI"
 petalinux-config --silentconfig
 sha256sum hw-description/system_top.xsa > hw-description/SHA256SUMS

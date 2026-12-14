@@ -1,3 +1,8 @@
+El flujo actual de generadores + ArrayGen + suma se documenta en
+[README-beam.md](../zcu102/README-beam.md). La receta instala `capture_beam.py`,
+sus modelos y `beam_config.example.json`. Requiere bitstream/XSA nuevo y reset
+PL antes de iniciar la suite con los estados del ejemplo.
+
 # PetaLinux de pruebas GNSS ArraySim: ZCU102 + FMCOMMS5
 
 El flujo alternativo con `setup.sh`, `build_images.sh`, `stage_sd.sh` y
@@ -126,8 +131,9 @@ satélite. No indicar `--phase-start 0` en capturas sucesivas de tono salvo tras
 reset PL; consultar `--help` y el README HDL para las referencias y continuidad
 de fase. Las pruebas son finitas, con máximo 1024 muestras; no arrancan al boot.
 `gnss-check` enumera IIO y comprueba Python; no afirma que las capturas físicas
-hayan pasado. ArrayGen conserva sólo acceso a sus registros en `0x87090000`;
-el HDL lo mantiene estacionado: Linux no añade los adaptadores ni su salida RF.
+hayan pasado. El flujo de beam se ejecuta por separado con `capture_beam.py`;
+el HDL incluye adaptadores y captura digital; la conexión a la salida RF
+sigue siendo una etapa posterior.
 
 ## ADI, propiedad de registros y futura conexión RF
 
@@ -144,7 +150,7 @@ DMA `0x9c400000/0x9c420000`. Los pines reset PS son 130/143 y sync 129,
 correspondientes a EMIO 52/65/51. meta-adi combina ese árbol con los nuevos
 nodos del XSA y elimina los duplicados de la radio.
 
-Los nodos añadidos entre `0x87000000` y `0x87090000` quedan deshabilitados en
+Los nodos añadidos entre `0x87000000` y `0x87100000` quedan deshabilitados en
 DT para evitar que GPIO/HLS/BRAM drivers reclamen registros o IRQ usados por
 los Python. El kernel permite `/dev/mem` sin STRICT_DEVMEM. Esto no deshabilita
 su hardware ni los drivers ADI: el acceso a la radio se realiza con IIO, nunca

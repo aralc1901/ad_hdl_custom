@@ -21,6 +21,9 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
         'gaussian_capture_axi_bram': 0x87040000, 'gaussian_capture_gpio': 0x87050000,
         'gnss_prn_0': 0x87060000, 'prn_capture_axi_bram': 0x87070000,
         'prn_capture_gpio': 0x87080000, 'fp_arraygen_0': 0x87090000,
+        'fp_arraygen_gaussian': 0x870a0000, 'fp_arraygen_prn': 0x870b0000,
+        'beam_gpio': 0x870c0000,
+        **{f'beam_bank{k}_axi': 0x870d0000+0x10000*k for k in range(4)},
         'axi_ad9361_0': 0x99020000, 'axi_ad9361_1': 0x99040000,
         'axi_ad9361_adc_dma': 0x9C400000, 'axi_ad9361_dac_dma': 0x9C420000,
     }

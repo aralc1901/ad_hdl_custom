@@ -16,7 +16,7 @@ M_DEPS += ../../../library/gnss_arraysim/gnss_prn_loop/component.xml
 M_DEPS += ../../../library/gnss_arraysim/jam_tone_loop/component.xml
 M_DEPS += ../../../library/gnss_arraysim/jam_gaussian_loop/component.xml
 M_DEPS += ../../../library/gnss_arraysim/fp_arraygen_loop/component.xml
-M_DEPS += stream_capture.v
+M_DEPS += stream_capture.v beam_input.v beam_sum.v beam_bd.tcl
 
 LIB_DEPS += axi_ad9361
 LIB_DEPS += axi_dmac

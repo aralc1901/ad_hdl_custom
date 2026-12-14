@@ -3,8 +3,14 @@
 La imagen Linux de laboratorio y sus scripts de preparación, compilación y
 empaquetado se encuentran en [`petalinux/README.md`](petalinux/README.md).
 Incluye las capturas Python y soporte ADI/IIO para ZCU102 + FMCOMMS5.
-Requieren XSA y bitstream de esta revisión; ArrayGen sólo admite lectura
-de registros hasta añadir su camino FIFO.
+Requieren XSA y bitstream de esta revisión.
+
+La etapa actual conecta **tono, Gaussian y PRN a tres ArrayGen**, suma sus
+cuatro salidas complejas por antena y captura los snapshots para comparar en
+Python. Véase [captura y test del beam](zcu102/README-beam.md): configuración
+de azimut/elevación, pruebas individuales, suite completa y CSV sin placa.
+Las secciones históricas de ArrayGen de abajo describen los comparadores
+previos a esta integración.
 
 Proyecto derivado de `projects/fmcomms5` del mismo repositorio, revisión
 `ae6e248f2`. Conserva el bloque de dos AD9361, el mapeo de FMC, la
@@ -37,9 +43,8 @@ el árbol completo sea coherente; la integración de las IP GNSS se hará sólo 
 Los cuatro paquetes HLS completos, sus hashes y advertencias de procedencia
 están en [`../../library/gnss_arraysim/README.md`](../../library/gnss_arraysim/README.md).
 Las pruebas digitales de `jam_tone_loop`, `jam_gaussian_loop` y
-`gnss_prn_loop` se describen abajo. `fp_arraygen_loop` también está instanciado
-en el Block Design con registros visibles desde PS; su camino de datos queda
-estacionado hasta incorporar adaptadores FIFO y un consumidor de 128 bits.
+`gnss_prn_loop` se describen abajo. `fp_arraygen_loop` está conectado en tres ramas con adaptadores, FIFO y
+captura de cuatro antenas; el control nuevo es `zcu102/capture_beam.py`.
 
 ## Compilación: validación por defecto
 
@@ -81,7 +86,10 @@ satisfactorio y mensaje `Skipping synthesis` en
 directorio. **El build completo con el flag no se ha ejecutado**; queda a
 decisión del usuario.
 
-## Capturas digitales: tono, ruido y PRN a BRAM
+## Capturas digitales individuales: tono, ruido y PRN a BRAM
+
+Estas capturas se conservan con ruta beam desactivada (GPIO beam=0).
+La topología de beam y suma se documenta en [README-beam.md](zcu102/README-beam.md).
 
 ```text
 PS AXI ──┬── AXI4-Lite jam_tone_loop ── tone_out ── capturador T ── BRAM T puerto B
@@ -93,7 +101,7 @@ PS AXI ──┬── AXI4-Lite jam_tone_loop ── tone_out ── capturador
          ├── AXI4-Lite gnss_prn_loop (RAM chips) ── prn_out ── capturador P ── BRAM P puerto B
          ├── GPIO P (armado/estado) ──────────────────────────────────────────┘
          ├── AXI BRAM Controller P ── BRAM P puerto A ── PS/Linux
-         └── AXI4-Lite fp_arraygen_loop (ap_start=0, FIFO vacíos)
+         └── GPIO beam: selecciona capturas individuales o ramas ArrayGen + suma
 
 FMCOMMS5: 2 × AD9361 ↔ FIFO de radio ↔ DMA ADC y DMA DAC (sin cambios)
 ```
@@ -723,7 +731,7 @@ capturadores y ambos DMA. No ejecutó síntesis, implementación ni bitstream.
 La advertencia de permisos del Tcl Store local es ambiental; subsisten las
 advertencias previas de ancho 12→32 de los puertos BRAM A.
 
-### Comparadores de `tb_main` y `tb_jam_gen`
+### Comparadores históricos de `tb_main` y `tb_jam_gen`
 
 Se añaden dos pruebas independientes en `zcu102/`:
 
@@ -749,8 +757,9 @@ RMSE agregado por componente sobre todas las muestras y antenas; una sola
 diferencia mayor que 10 no implica necesariamente `FAIL` en el C++.
 Los valores son cuentas enteras del DAC, no muestras normalizadas Q2.14.
 
-La adquisición directa en placa **sigue pendiente**. El BD actual mantiene
-`fp_arraygen_0/ap_start=0` y no tiene entrada FIFO ni captura de 128 bits;
+Estos dos comparadores conservan su interfaz CSV. Para adquirir la cadena
+generador + ArrayGen + suma en la placa, usar `capture_beam.py` y el BD
+actual descrito en [README-beam.md](zcu102/README-beam.md).
 `jam_gen_loop` es otro top y no está instanciado. Estos programas comparan
 CSV de una adquisición real o de C-simulación. Si falta `--input-csv`,
 terminan con un error explícito antes de acceder a hardware. No se asignan

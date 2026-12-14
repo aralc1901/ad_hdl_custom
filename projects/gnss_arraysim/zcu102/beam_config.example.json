@@ -1,0 +1,77 @@
+{
+  "carrier_hz": 1575420000,
+  "positions_m": [
+    [
+      0.0476,
+      0.0476,
+      0
+    ],
+    [
+      0.0476,
+      -0.0476,
+      0
+    ],
+    [
+      -0.0476,
+      -0.0476,
+      0
+    ],
+    [
+      -0.0476,
+      0.0476,
+      0
+    ]
+  ],
+  "tone": {
+    "azimuth_deg": 45,
+    "elevation_deg": 30,
+    "amplitude_raw": 4096,
+    "phase_step": 107374182,
+    "phase_start": 0
+  },
+  "gaussian": {
+    "azimuth_deg": 110,
+    "elevation_deg": 25,
+    "amplitude_raw": 1024,
+    "seed": 12345
+  },
+  "prn": {
+    "azimuth_deg": 220,
+    "elevation_deg": 50,
+    "chips": [
+      [
+        127,
+        0
+      ],
+      [
+        -127,
+        31
+      ],
+      [
+        63,
+        -127
+      ],
+      [
+        0,
+        127
+      ],
+      [
+        -64,
+        -33
+      ],
+      [
+        91,
+        -80
+      ],
+      [
+        -128,
+        64
+      ]
+    ],
+    "sample_step": 0.25,
+    "prn_phase_start": 0,
+    "carrier_phase_start": 0,
+    "doppler_hz": 1000,
+    "fs_hz": 4000000
+  }
+}

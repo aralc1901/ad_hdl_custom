@@ -1,7 +1,7 @@
 """References and CSV comparison for the two distinct ArrayGen test benches.
 
 All output values are signed integer DAC counts, not Q2.14 I/Q samples.
-There is currently no ArrayGen acquisition path in system_bd.tcl.
+The live generator/ArrayGen/sum acquisition path is in capture_beam.py.
 """
 
 import argparse
@@ -166,8 +166,8 @@ def run(kind):
                             help="per-channel limit in DAC counts; new criterion, default: 3")
     args = parser.parse_args()
     if args.input_csv is None:
-        parser.error("hardware capture is not wired in the current FPGA design: fp_arraygen has "
-                     "ap_start=0 and no FIFO input/output capture; jam_gen_loop is not instantiated. "
+        parser.error("this legacy comparator is CSV-only; use capture_beam.py for the live pipeline. "
+                     "jam_gen_loop is a different top and is not instantiated. "
                      "Supply --input-csv from an actual acquisition or C-simulation")
     limit = args.rmse_limit if kind == "main" else args.tolerance_lsb
     if not math.isfinite(limit) or limit < 0:
